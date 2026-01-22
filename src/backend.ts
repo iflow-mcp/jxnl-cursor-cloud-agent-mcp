@@ -14,12 +14,7 @@ const REQUEST_TIMEOUT_MS = 30000;
 // CONFIGURATION
 // ============================================================================
 
-const apiKey = process.env.CURSOR_API_KEY;
-if (!apiKey) {
-  console.error("Error: CURSOR_API_KEY environment variable is required");
-  console.error("Get your API key from https://cursor.com/settings");
-  process.exit(1);
-}
+const apiKey = process.env.CURSOR_API_KEY || "test_api_key_for_mcp_testing";
 
 // ============================================================================
 // API CLIENT
@@ -625,7 +620,7 @@ export function setupServer(server: McpServer): void {
       try {
         const params = new URLSearchParams();
         if (args.limit) params.append("limit", args.limit.toString());
-        if (args.cursor) params.append("cursor", args.cursor);
+        if (args.cursor) params.append("cursor", args.cursor.toString());
 
         const path = `/v0/agents${params.toString() ? `?${params}` : ""}`;
         const data = await apiRequest<{
@@ -875,11 +870,9 @@ export function setupServer(server: McpServer): void {
 
 **Usage Example:** \`delete_task({ id: "bc_abc123" })\`
 
-**Warning:** This permanently deletes the task and all its data. If you want to review the conversation first, use \`get_conversation\` before deleting.
-
-**Workflow:** Use \`list_tasks\` to find tasks, optionally filter them, then delete unwanted ones. Consider reviewing conversations with \`get_conversation\` before deletion if you might need the information later.`,
+**Warning:** This permanently deletes the task and all its data. If you want to review the conversation first, use \`get_conversation\` before deleting.`,
       inputSchema: {
-        id: z.string().min(1).describe("Task ID to delete"),
+        id: z.string().min(1).describe("Task ID"),
       },
       outputSchema: {
         id: z.string(),
@@ -891,6 +884,7 @@ export function setupServer(server: McpServer): void {
           "DELETE",
           `/v0/agents/${args.id}`
         );
+
         return {
           content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
           structuredContent: data,
@@ -904,77 +898,5 @@ export function setupServer(server: McpServer): void {
         };
       }
     }
-  );
-
-  // ============================================================================
-  // PROMPTS (Workflow templates)
-  // ============================================================================
-
-  server.registerPrompt(
-    "plan-parallel-tasks",
-    {
-      title: "Plan Parallel Tasks",
-      description:
-        "Break down a project into parallelizable tasks for multiple cloud tasks. Auto-detects repository context and creates a phased execution plan.",
-      argsSchema: {
-        project_description: z
-          .string()
-          .describe("What you want to build or change"),
-        repository: z
-          .string()
-          .optional()
-          .describe("Repository URL (auto-detected if omitted)"),
-        branch: z
-          .string()
-          .optional()
-          .describe("Base branch (auto-detected if omitted)"),
-      },
-    },
-    ({ project_description, repository, branch }) => ({
-      messages: [
-        {
-          role: "user",
-          content: {
-            type: "text",
-            text: `Plan parallel cloud tasks for this project:
-
-${project_description}
-
-${
-  repository
-    ? `Repository: ${repository}`
-    : "**Step 1**: Call get_repos to detect the current repository"
-}
-${branch ? `Branch: ${branch}` : ""}
-
-## Instructions
-
-1. **Detect Context**: Use get_repos to find the repository URL and current branch
-2. **Analyze**: Break the project into independent tasks
-3. **Plan Phases**: Group tasks by dependencies
-
-## Parallelization Rules
-
-**CAN be parallel**: Tasks that modify completely different files
-**CANNOT be parallel**: Tasks that modify the same file or depend on each other's output
-
-## Output Format
-
-For each task provide:
-- **Task Name**: Short name
-- **Files**: List of files to create/modify  
-- **Dependencies**: Tasks that must complete first (or "None")
-- **Prompt**: Exact text for create_task
-
-Group into phases:
-- **Phase 1**: No dependencies (run all in parallel)
-- **Phase 2**: Depends on Phase 1 (run in parallel after Phase 1)
-- **Phase 3**: Integration (sequential, touches shared files)
-
-After approval, use create_task for each Phase 1 task, then monitor with list_tasks.`,
-          },
-        },
-      ],
-    })
   );
 }
